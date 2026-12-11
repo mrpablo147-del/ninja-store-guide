@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guide Admin Editor — Ninja Store Service</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #070b14; color: #f1f5f9; padding: 26px 18px 60px; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    h1 { font-size: 25px; margin-bottom: 4px; }
+    .sub { color: #94a3b8; font-size: 14px; }
+    .link-btn {
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #38bdf8;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .panel {
+      background: #0f1626;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    h2 { font-size: 17px; margin-bottom: 12px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: center; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .grid3 { display: grid; grid-template-columns: 110px 1fr 150px 180px; gap: 12px; margin-bottom: 12px; }
+    @media (max-width: 800px) {
+      .row2, .grid2, .grid3 { grid-template-columns: 1fr; }
+    }
+    label { display: block; font-size: 12px; font-weight: 600; color: #94a3b8; margin-bottom: 5px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #070b14;
+      color: #f8fafc;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+    textarea { min-height: 86px; line-height: 1.5; }
+    button {
+      padding: 10px 15px;
+      border-radius: 8px;
+      border: none;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+    }
+    button:hover { background: #3b82f6; }
+    button.save { background: #059669; }
+    button.save:hover { background: #10b981; }
+    button.warn { background: #d97706; }
+    button.danger { background: #dc2626; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .msg { margin-top: 8px; font-size: 13px; color: #34d399; min-height: 18px; }
+    .err { color: #f87171; }
+    .catalog-list {
+      max-height: 260px;
+      overflow-y: auto;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      background: #070b14;
+    }
+    .catalog-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 12px;
+      border-bottom: 1px solid #151f36;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .catalog-item:hover { background: #111b30; }
+    .catalog-item.active { background: rgba(56, 189, 248, 0.14); border-left: 3px solid #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="top">
+      <div>
+        <h1>Ninja Store Guide — Admin Panel</h1>
+        <p class="sub">Edit instructions, rules, prices, or add new products for guide.myninja.store.</p>
+      </div>
+      <a class="link-btn" href="/" target="_blank">View Customer Guide →</a>
+    </div>
+
+    <div class="panel">
+      <h2>1. Admin Unlock</h2>
+      <div class="row2">
+        <input id="adminPassword" type="password" placeholder="Enter Admin Password" style="margin-bottom:0;" />
+        <div id="countBadge" style="font-size:13px;color:#94a3b8;">Products loaded: 0</div>
+        <button id="unlockBtn" type="button">Unlock &amp; Load</button>
+      </div>
+      <div id="authMsg" class="msg"></div>
+    </div>
+
+    <div class="panel">
+      <h2>2. Select or Create a Product</h2>
+      <input id="filterCatalog" type="text" placeholder="Filter all 61 products by number or name..." />
+      <div class="catalog-list" id="catalogList"></div>
+      <div class="btn-row" style="margin-top:12px;">
+        <button type="button" id="newProductBtn">+ New Product</button>
+        <button type="button" class="warn" id="resetDefaultsBtn">Reset 61 Defaults</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>3. Edit Product Details, Instructions &amp; Rules</h2>
+      <form id="productForm">
+        <input type="hidden" id="prodId" />
+        <div class="grid3">
+          <div>
+            <label for="prodNum">Product #</label>
+            <input id="prodNum" type="number" required />
+          </div>
+          <div>
+            <label for="prodName">Product Name</label>
+            <input id="prodName" type="text" required />
+          </div>
+          <div>
+            <label for="prodPrice">Price</label>
+            <input id="prodPrice" type="text" required />
+          </div>
+          <div>
+            <label for="prodCategory">Category</label>
+            <select id="prodCategory">
+              <option value="Streaming & Media">Streaming &amp; Media</option>
+              <option value="Design & Creator Tools">Design &amp; Creator Tools</option>
+              <option value="AI & Productivity">AI &amp; Productivity</option>
+              <option value="VPN & Security">VPN &amp; Security</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid2">
+          <div>
+            <label for="prodBadge">Badge / Logo Text (1–4 chars)</label>
+            <input id="prodBadge" type="text" maxlength="4" />
+          </div>
+          <div>
+            <label for="prodColor">Accent Color (Hex)</label>
+            <input id="prodColor" type="text" value="#38bdf8" />
+          </div>
+        </div>
+
+        <label for="prodSummary">Short Card Summary</label>
+        <input id="prodSummary" type="text" />
+
+        <label for="prodSteps">Setup &amp; Login Instructions (one step per line)</label>
+        <textarea id="prodSteps"></textarea>
+
+        <label for="prodRules">Strict Account Rules (one rule per line)</label>
+        <textarea id="prodRules"></textarea>
+
+        <label for="prodPolicy">Validity &amp; Replacement Policy (one line per point)</label>
+        <textarea id="prodPolicy"></textarea>
+
+        <div class="btn-row">
+          <button type="submit" class="save">Save Product to Server</button>
+          <button type="button" class="danger" id="deleteProdBtn">Delete Product</button>
+        </div>
+      </form>
+      <div id="saveMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    const pwInput = document.getElementById('adminPassword');
+    const unlockBtn = document.getElementById('unlockBtn');
+    const authMsg = document.getElementById('authMsg');
+    const saveMsg = document.getElementById('saveMsg');
+    const countBadge = document.getElementById('countBadge');
+    const catalogList = document.getElementById('catalogList');
+    const filterCatalog = document.getElementById('filterCatalog');
+
+    let allProducts = [];
+    let selectedId = null;
+
+    function headers() {
+      return {
+        'Content-Type': 'application/json',
+        'x-admin-password': pwInput.value.trim()
+      };
+    }
+
+    async function fetchCatalog() {
+      const res = await fetch('/api/products');
+      const data = await res.json();
+      allProducts = Array.isArray(data.products) ? data.products : [];
+      countBadge.textContent = `Products loaded: ${allProducts.length}`;
+      renderCatalogList();
+      if (allProducts.length > 0 && !selectedId) {
+        selectProduct(allProducts[0]);
+      }
+    }
+
+    function renderCatalogList() {
+      const q = filterCatalog.value.trim().toLowerCase();
+      const list = allProducts.filter(p =>
+        !q ||
+        String(p.number).toLowerCase().includes(q) ||
+        String(p.name).toLowerCase().includes(q)
+      );
+
+      catalogList.innerHTML = '';
+      list.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'catalog-item' + (p.id === selectedId ? ' active' : '');
+        div.innerHTML = `<span><strong>#${p.number}</strong> — ${p.name}</span><span style="color:#34d399;font-weight:700;">${p.price}</span>`;
+        div.addEventListener('click', () => selectProduct(p));
+        catalogList.appendChild(div);
+      });
+    }
+
+    function selectProduct(p) {
+      selectedId = p.id;
+      document.getElementById('prodId').value = p.id;
+      document.getElementById('prodNum').value = p.number;
+      document.getElementById('prodName').value = p.name;
+      document.getElementById('prodPrice').value = p.price;
+      document.getElementById('prodCategory').value = p.category || 'Streaming & Media';
+      document.getElementById('prodBadge').value = p.badge || '';
+      document.getElementById('prodColor').value = p.color || '#38bdf8';
+      document.getElementById('prodSummary').value = p.summary || '';
+      document.getElementById('prodSteps').value = (p.steps || []).join('\n');
+      document.getElementById('prodRules').value = (p.rules || []).join('\n');
+      document.getElementById('prodPolicy').value = (p.policy || []).join('\n');
+      renderCatalogList();
+    }
+
+    document.getElementById('newProductBtn').addEventListener('click', () => {
+      const maxNum = allProducts.reduce((m, p) => Math.max(m, Number(p.number) || 0), 0);
+      selectedId = null;
+      selectProduct({
+        id: '',
+        number: maxNum + 1,
+        name: '',
+        price: 'Rs. 200',
+        category: 'Streaming & Media',
+        badge: 'NS',
+        color: '#38bdf8',
+        summary: '',
+        steps: [],
+        rules: [],
+        policy: []
+      });
+    });
+
+    unlockBtn.addEventListener('click', async () => {
+      authMsg.className = 'msg';
+      authMsg.textContent = 'Checking password...';
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pwInput.value.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        authMsg.className = 'msg err';
+        authMsg.textContent = data.error || 'Invalid password.';
+        return;
+      }
+      authMsg.textContent = 'Unlocked. Select any product below to edit and save.';
+      await fetchCatalog();
+    });
+
+    document.getElementById('productForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      saveMsg.className = 'msg';
+      saveMsg.textContent = 'Saving...';
+
+      const payload = {
+        id: document.getElementById('prodId').value.trim() || undefined,
+        number: Number(document.getElementById('prodNum').value),
+        name: document.getElementById('prodName').value.trim(),
+        price: document.getElementById('prodPrice').value.trim(),
+        category: document.getElementById('prodCategory').value,
+        badge: document.getElementById('prodBadge').value.trim(),
+        color: document.getElementById('prodColor').value.trim(),
+        summary: document.getElementById('prodSummary').value.trim(),
+        steps: document.getElementById('prodSteps').value.split('\n').map(s => s.trim()).filter(Boolean),
+        rules: document.getElementById('prodRules').value.split('\n').map(r => r.trim()).filter(Boolean),
+        policy: document.getElementById('prodPolicy').value.split('\n').map(p => p.trim()).filter(Boolean)
+      };
+
+      const res = await fetch('/api/admin/products', {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ product: payload })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        saveMsg.className = 'msg err';
+        saveMsg.textContent = data.error || 'Failed to save product.';
+        return;
+      }
+
+      selectedId = data.product.id;
+      saveMsg.textContent = `Saved #${data.product.number} — ${data.product.name}.`;
+      await fetchCatalog();
+    });
+
+    document.getElementById('deleteProdBtn').addEventListener('click', async () => {
+      if (!selectedId) return;
+      saveMsg.className = 'msg';
+      const res = await fetch(`/api/admin/products/${encodeURIComponent(selectedId)}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-password': pwInput.value.trim() }
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        saveMsg.className = 'msg err';
+        saveMsg.textContent = data.error || 'Could not delete.';
+        return;
+      }
+      selectedId = null;
+      saveMsg.textContent = 'Product deleted.';
+      await fetchCatalog();
+    });
+
+    document.getElementById('resetDefaultsBtn').addEventListener('click', async () => {
+      saveMsg.className = 'msg';
+      const res = await fetch('/api/admin/products/reset-defaults', {
+        method: 'POST',
+        headers: { 'x-admin-password': pwInput.value.trim() }
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        saveMsg.className = 'msg err';
+        saveMsg.textContent = data.error || 'Failed to reset.';
+        return;
+      }
+      saveMsg.textContent = `Restored ${data.total} default products.`;
+      await fetchCatalog();
+    });
+
+    filterCatalog.addEventListener('input', renderCatalogList);
+    fetchCatalog();
+  </script>
+</body>
+</html>
