@@ -3,15 +3,18 @@ const fs = require('fs');
 const path = require('path');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Daniyal@08211';
 
-const DATA_DIR = fs.existsSync('/data') ? '/data' : __dirname;
-const DATA_FILE = path.join(DATA_DIR, 'guide-data.json');
+const PUBLIC_DIR = path.join(__dirname, 'public');
 const SEED_FILE = path.join(__dirname, 'guide-data.json');
+const VOLUME_DIR = '/data';
+const VOLUME_FILE = path.join(VOLUME_DIR, 'guide-data.json');
+const LOCAL_FALLBACK_FILE = path.join(__dirname, 'guide-data.runtime.json');
 
+app.disable('x-powered-by');
 app.use(express.json({ limit: '5mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(PUBLIC_DIR));
 
 const CATALOG_SPEC = [
   { num: 1, name: 'PRIME 1M (25DW)', price: 'Rs. 150', category: 'Streaming', logo: 'prime' },
@@ -77,36 +80,85 @@ const CATALOG_SPEC = [
   { num: 61, name: 'MUSE AI 1B TOKENS (2DW)', price: 'Rs. 150', category: 'Productivity & AI', logo: 'museai' }
 ];
 
+let activeStorageFile = LOCAL_FALLBACK_FILE;
+let memoryState = { _priceMigrated: true, products: [] };
+
 function normalizeKey(str) {
   return String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function loadAndSyncData() {
-  let raw = { products: [], globalRules: [] };
-  if (fs.existsSync(DATA_FILE)) {
-    raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  } else if (fs.existsSync(SEED_FILE)) {
-    raw = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8'));
+function resolveStorageFile() {
+  try {
+    if (fs.existsSync(VOLUME_DIR)) {
+      fs.accessSync(VOLUME_DIR, fs.constants.R_OK | fs.constants.W_OK);
+      return VOLUME_FILE;
+    }
+  } catch (err) {
+    console.warn('Volume /data not writable, using local fallback:', err.message);
   }
+  return LOCAL_FALLBACK_FILE;
+}
 
-  const existingList = Array.isArray(raw) ? raw : (raw.products || []);
+function readJsonSafe(filePath) {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const content = fs.readFileSync(filePath, 'utf8');
+    if (!content || !content.trim()) return null;
+    return JSON.parse(content);
+  } catch (err) {
+    console.warn(`Could not parse JSON from ${filePath}:`, err.message);
+    return null;
+  }
+}
+
+function writeJsonSafe(filePath, data) {
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+    return true;
+  } catch (err) {
+    console.warn(`Failed writing to ${filePath}:`, err.message);
+    return false;
+  }
+}
+
+function buildSyncedState(existingRaw) {
+  const existingList = Array.isArray(existingRaw)
+    ? existingRaw
+    : (existingRaw && Array.isArray(existingRaw.products) ? existingRaw.products : []);
+
   const byNum = new Map();
   const byName = new Map();
 
-  existingList.forEach(item => {
-    const n = Number(item.num || item.number || item.id);
-    if (!Number.isNaN(n)) byNum.set(n, item);
-    if (item.name || item.title) byName.set(normalizeKey(item.name || item.title), item);
-  });
+  for (const item of existingList) {
+    if (!item || typeof item !== 'object') continue;
+    const num = Number(item.num || item.number || item.id);
+    if (!Number.isNaN(num) && num > 0) {
+      byNum.set(num, item);
+    }
+    const label = item.name || item.title;
+    if (label) {
+      byName.set(normalizeKey(label), item);
+    }
+  }
 
-  const syncedProducts = CATALOG_SPEC.map(spec => {
+  const priceAlreadyMigrated = Boolean(
+    existingRaw &&
+    typeof existingRaw === 'object' &&
+    !Array.isArray(existingRaw) &&
+    existingRaw._priceMigrated
+  );
+
+  const products = CATALOG_SPEC.map(spec => {
     const match = byName.get(normalizeKey(spec.name)) || byNum.get(spec.num) || {};
+    const hasCustomPrice = priceAlreadyMigrated && typeof match.price === 'string' && match.price.trim().length > 0;
+
     return {
       ...match,
       id: spec.num,
       num: spec.num,
       name: spec.name,
-      price: match.price && raw._priceMigrated ? match.price : spec.price,
+      price: hasCustomPrice ? match.price.trim() : spec.price,
       category: match.category || spec.category,
       logo: match.logo || spec.logo,
       summary: 'Tap for Details',
@@ -123,30 +175,43 @@ function loadAndSyncData() {
     };
   });
 
-  const finalData = {
-    ...(Array.isArray(raw) ? {} : raw),
-    _priceMigrated: true,
-    products: syncedProducts
-  };
+  const baseMeta = existingRaw && typeof existingRaw === 'object' && !Array.isArray(existingRaw)
+    ? existingRaw
+    : {};
 
-  fs.writeFileSync(DATA_FILE, JSON.stringify(finalData, null, 2), 'utf8');
-  return finalData;
+  return {
+    ...baseMeta,
+    _priceMigrated: true,
+    products
+  };
 }
 
-loadAndSyncData();
+function initStore() {
+  activeStorageFile = resolveStorageFile();
+  const existing =
+    readJsonSafe(activeStorageFile) ||
+    readJsonSafe(VOLUME_FILE) ||
+    readJsonSafe(LOCAL_FALLBACK_FILE) ||
+    readJsonSafe(SEED_FILE) ||
+    { products: [] };
+
+  memoryState = buildSyncedState(existing);
+  writeJsonSafe(activeStorageFile, memoryState);
+}
+
+initStore();
+
+app.get('/health', (req, res) => {
+  res.status(200).json({ ok: true, storage: activeStorageFile, count: memoryState.products.length });
+});
 
 app.get('/api/guides', (req, res) => {
-  try {
-    const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    res.json(data);
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to load guide data' });
-  }
+  res.json(memoryState);
 });
 
 app.post('/api/login', (req, res) => {
   const { password } = req.body || {};
-  if (password === ADMIN_PASSWORD) {
+  if (typeof password === 'string' && password === ADMIN_PASSWORD) {
     return res.json({ success: true });
   }
   return res.status(401).json({ success: false, error: 'Invalid password' });
@@ -157,24 +222,49 @@ app.post('/api/guides', (req, res) => {
   if (auth !== ADMIN_PASSWORD) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
-  try {
-    const payload = req.body;
-    if (payload && Array.isArray(payload.products)) {
-      payload._priceMigrated = true;
-      payload.products = payload.products.map((p, idx) => ({
-        ...p,
-        id: Number(p.num || p.id || idx + 1),
-        num: Number(p.num || p.id || idx + 1),
-        summary: (p.summary && p.summary.trim()) ? p.summary.trim() : 'Tap for Details'
-      }));
-    }
-    fs.writeFileSync(DATA_FILE, JSON.stringify(payload, null, 2), 'utf8');
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to save data' });
+
+  const payload = req.body;
+  if (!payload || !Array.isArray(payload.products)) {
+    return res.status(400).json({ error: 'Invalid payload: products array required' });
   }
+
+  const normalizedProducts = payload.products.map((p, idx) => {
+    const num = Number(p.num || p.id || idx + 1);
+    return {
+      ...p,
+      id: num,
+      num,
+      name: String(p.name || '').trim(),
+      price: String(p.price || '').trim(),
+      summary: String(p.summary || '').trim() || 'Tap for Details',
+      rules: Array.isArray(p.rules) ? p.rules : [],
+      instructions: Array.isArray(p.instructions) ? p.instructions : []
+    };
+  });
+
+  memoryState = {
+    ...payload,
+    _priceMigrated: true,
+    products: normalizedProducts
+  };
+
+  writeJsonSafe(activeStorageFile, memoryState);
+  return res.json({ success: true, count: memoryState.products.length });
 });
 
-app.listen(PORT, () => {
-  console.log(`Ninja Store Guide running on port ${PORT}`);
+app.get('*', (req, res) => {
+  const indexPath = path.join(PUBLIC_DIR, 'index.html');
+  if (fs.existsSync(indexPath)) {
+    return res.sendFile(indexPath);
+  }
+  return res.status(404).send('Not found');
+});
+
+app.use((err, req, res, next) => {
+  console.error('Unhandled server error:', err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Ninja Store Guide listening on 0.0.0.0:${PORT} (storage: ${activeStorageFile})`);
 });
