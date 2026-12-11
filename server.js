@@ -252,7 +252,10 @@ app.post('/api/guides', (req, res) => {
   return res.json({ success: true, count: memoryState.products.length });
 });
 
-app.get('*', (req, res) => {
+app.use((req, res) => {
+  if (req.method !== 'GET') {
+    return res.status(404).json({ error: 'Not found' });
+  }
   const indexPath = path.join(PUBLIC_DIR, 'index.html');
   if (fs.existsSync(indexPath)) {
     return res.sendFile(indexPath);
